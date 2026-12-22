@@ -210,7 +210,7 @@ create policy profiles_admin_write on public.profiles for all to authenticated u
 
 -- Managers can manage only their own branch. Viewers can read only.
 drop policy if exists items_read on public.items;
-create policy items_read on public.items for select to authenticated using (active and public.can_access_shop(shop_id));
+create policy items_read on public.items for select to authenticated using (public.can_access_shop(shop_id));
 drop policy if exists items_insert on public.items;
 create policy items_insert on public.items for insert to authenticated with check (public.can_manage_shop(shop_id));
 drop policy if exists items_update on public.items;
