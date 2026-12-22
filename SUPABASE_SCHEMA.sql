@@ -51,6 +51,7 @@ create table if not exists public.items (
   suggested_price numeric(14,2),
   final_price numeric(14,2),
   last_recalc_at timestamptz,
+  history jsonb not null default '[]'::jsonb check (jsonb_typeof(history) = 'array'),
   created_by uuid references auth.users(id) on delete set null,
   updated_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
