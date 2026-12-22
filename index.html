@@ -1558,7 +1558,7 @@ $('#prApply').onclick=async()=>{
 };
 
 ['prHistUsd','prHistRate','prHistDate','prExpenses','prMethod','prRate'].forEach(id=>{
-  $('#'+id).addEventListener('change',()=>{
+  $('#'+id).addEventListener('change',async()=>{
     if(!edit)return;
     const item=byId(pricingId);if(!item)return;
     const before={histCostUsd:item.histCostUsd,histRate:item.histRate,histDate:item.histDate};
@@ -1626,7 +1626,7 @@ const SB_URL=window.PRICING_CONFIG?.supabaseUrl||'';
 const SB_KEY=window.PRICING_CONFIG?.supabaseAnonKey||'';
 const SB_JS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0';
 const IX=new Map();
-let SB=null,SBP=null,admin=null,liveOn=false,ch=null,profile=null,canManage=false,activeShopId='',shops=[];
+let SB=null,SBP=null,admin=null,liveOn=false,ch=null,profile=null,canManage=false,activeShopId='',shops=[],legacyCache=[];
 const shopStorageKey='pricing-master-active-shop';
 const isManagerRole=role=>role==='app_admin'||role==='branch_manager';
 function authUI(){
@@ -1662,13 +1662,14 @@ async function setActiveShop(id){
   await loadShopSettings();await pull(true);
 }
 async function refreshProfile(session){
-  if(!session){profile=null;admin=null;canManage=false;activeShopId='';shops=[];authUI();return}
+  if(!session){profile=null;admin=null;canManage=false;activeShopId='';shops=[];edit=false;$('#tEdit').checked=false;$('#bAdd').hidden=true;authUI();return}
   const sb=await getSB();
   const{data:p,error}=await sb.from('profiles').select('id,full_name,email,role,shop_id,active').eq('id',session.user.id).maybeSingle();
   if(error)throw error;
   if(!p||!p.active||!['app_admin','branch_manager','viewer'].includes(p.role)){
     profile=null;admin=null;canManage=false;authUI();await sb.auth.signOut();toast('الحساب غير مفعّل أو لا يملك دوراً صالحاً');return;
   }
+  if(!activeShopId&&IX.size){legacyCache=[...IX.values()];IX.clear();D.items=[];D.sync=null;commit()}
   profile=p;canManage=isManagerRole(p.role);admin=canManage?(p.email||session.user.email):null;
   const{data:shopRows,error:shopError}=await sb.from('shops').select('id,name,active').eq('active',true).order('name');
   if(shopError)throw shopError;
@@ -1710,13 +1711,20 @@ async function pull(manual){
     if(!profile){const{data}=await sb.auth.getSession();if(data.session)await refreshProfile(data.session)}
     if(!profile||!activeShopId){if(manual)toast('سجّل الدخول واختر الفرع أولاً');return}
     const since=D.sync?new Date(Date.parse(D.sync)-60000).toISOString():'1970-01-01T00:00:00Z';
-    let off=0,max=D.sync||'';
+    let off=0,max=D.sync||'',cloudRows=0;
     for(;;){
       const{data,error}=await sb.from('items').select('*').eq('shop_id',activeShopId).gte('updated_at',since).order('updated_at').order('id').range(off,off+999);
       if(error)throw error;
+      cloudRows+=data.length;
       data.forEach(r=>{mergeRow(r);if(r.updated_at>max)max=r.updated_at});
       if(data.length<1000)break;off+=1000;
     }
+    if(!D.sync&&cloudRows===0&&legacyCache.length){
+      const migrate=confirm('قاعدة بيانات هذا الفرع فارغة. هل تريد نقل '+legacyCache.length+' صنفاً من النسخة المحلية إلى الفرع المحدد؟');
+      if(migrate){const n=await bulkInsert(legacyCache);if(n)toast('تم نقل '+n+' صنف إلى قاعدة البيانات')}
+      else{legacyCache.forEach(i=>IX.set(i.id,i));commit();toast('تم الإبقاء على النسخة المحلية دون مزامنتها')}
+      legacyCache=[];
+    }else if(cloudRows>0){legacyCache=[]}
     D.sync=max;D.updated=new Date().toISOString();commit();live();
     if(manual)toast('تم تحديث الفرع');
   }catch(e){console.error('Pricing sync failed',e);if(manual)toast(navigator.onLine?'تعذر الاتصال: '+(e.message||'خطأ'):'لا يوجد اتصال بالإنترنت')}
