@@ -1669,7 +1669,7 @@ async function refreshProfile(session){
   if(!p||!p.active||!['app_admin','branch_manager','viewer'].includes(p.role)){
     profile=null;admin=null;canManage=false;authUI();await sb.auth.signOut();toast('الحساب غير مفعّل أو لا يملك دوراً صالحاً');return;
   }
-  if(!activeShopId&&IX.size){legacyCache=[...IX.values()];IX.clear();D.items=[];D.sync=null;commit()}
+  if(!activeShopId){if(IX.size){legacyCache=[...IX.values()];IX.clear();D.items=[];commit()}D.sync=null}
   profile=p;canManage=isManagerRole(p.role);admin=canManage?(p.email||session.user.email):null;
   const{data:shopRows,error:shopError}=await sb.from('shops').select('id,name,active').eq('active',true).order('name');
   if(shopError)throw shopError;
