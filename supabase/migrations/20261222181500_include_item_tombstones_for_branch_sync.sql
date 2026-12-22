@@ -3,7 +3,7 @@
 -- Supports the current private helper schema and fresh public helper schema.
 do $$
 begin
-  drop policy if exists items_read on public.items;
+  execute 'drop policy if exists items_read on public.items';
   if to_regprocedure('private.can_access_shop(uuid)') is not null then
     execute 'create policy items_read on public.items for select to authenticated using (private.can_access_shop(shop_id))';
   elsif to_regprocedure('public.can_access_shop(uuid)') is not null then
