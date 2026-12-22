@@ -1520,7 +1520,7 @@ function savePricingField(item){
 $('#vPricing').onclick=()=>{dView.close();openPricing(viewId)};
 $('#prClose').onclick=()=>dPricingEl.close();
 
-$('#prRecalc').onclick=()=>{
+$('#prRecalc').onclick=async()=>{
   if(!edit){toast('فعّل وضع التعديل أولاً');return}
   const item=byId(pricingId);if(!item)return;
   savePricingField(item);
@@ -1530,7 +1530,9 @@ $('#prRecalc').onclick=()=>{
   item.lastRecalc=new Date().toISOString();
   if(s){item.suggestedPrice=s.price;item.finalPrice=s.final}
   logHistory(item,{type:'recalc',usd:r.usd,rate:r.curRate,replSdg:r.replSdg,expenses:item.expenses,method:item.markupMethod,markupRate:item.markupRate,suggested:item.suggestedPrice,final:item.finalPrice,user:admin||'local'});
-  persist();renderPricing();toast('تم إعادة الحساب');
+  persist();
+  const saved=await saveItemSrv(item,item.id);
+  renderPricing();toast(saved?'تمت إعادة الحساب ومزامنة بيانات التسعير':'تم الحساب محلياً، وتعذرت المزامنة');
 };
 
 $('#prApply').onclick=async()=>{
@@ -1546,8 +1548,8 @@ $('#prApply').onclick=async()=>{
   logHistory(item,{type:'price_applied',oldPrice,newPrice:s.final,user:admin||'local'});
   persist();
   if(admin){
-    await saveItemSrv({name:item.name,price:item.price,code:item.code,cat:item.cat},item.id);
-    toast('تم تطبيق السعر ومزامنته');
+    const saved=await saveItemSrv(item,item.id);
+    toast(saved?'تم تطبيق السعر ومزامنته':'تم التطبيق محلياً، وتعذرت المزامنة');
   }else{
     render();
     toast('تم التطبيق محلياً (سجّل دخول الأدمن للمزامنة)');
@@ -1565,7 +1567,9 @@ $('#prApply').onclick=async()=>{
       const changed=before.histCostUsd!==item.histCostUsd||before.histRate!==item.histRate||before.histDate!==item.histDate;
       if(changed)logHistory(item,{type:'hist_updated',old:before,new:{histCostUsd:item.histCostUsd,histRate:item.histRate,histDate:item.histDate},user:admin||'local'});
     }
+    const saved=await saveItemSrv(item,item.id);
     renderPricing();
+    if(!saved)toast('حُفظ التعديل محلياً فقط؛ تعذرت المزامنة');
   });
 });
 
@@ -1672,6 +1676,7 @@ async function refreshProfile(session){
   if(p.role!=='app_admin'&&!p.shop_id)throw new Error('حساب الفرع لا يحتوي shop_id');
   let saved='';try{saved=localStorage.getItem(shopStorageKey)||''}catch(e){}
   const next=p.role==='app_admin'&&shops.some(s=>s.id===saved)?saved:(p.role==='app_admin'?(shops[0]?.id||''):p.shop_id);
+  if(activeShopId&&activeShopId!==next){IX.clear();D.items=[];D.sync=null;D.updated='';commit()}
   activeShopId=next;
   authUI();
   if(activeShopId){try{localStorage.setItem(shopStorageKey,activeShopId)}catch(e){}await loadShopSettings()}
