@@ -1647,10 +1647,12 @@ async function loadShopSettings(){
   const{data,error}=await sb.from('shop_settings').select('*').eq('shop_id',activeShopId).maybeSingle();
   if(error)throw error;
   if(data){
-    D.cur=data.currency||D.cur||'ج.س';
+    D.cur=data.currency||'ج.س';
     D.fx={rate:Number(data.fx_rate)||0,source:data.fx_source||'manual',updatedAt:data.fx_updated_at||'',validityDays:data.fx_validity_days||7};
-    $('#cur').value=D.cur;persist();render();renderFxTab();
+  }else{
+    D.cur='ج.س';D.fx={...DEFAULT_FX};
   }
+  $('#cur').value=D.cur;persist();render();renderFxTab();
 }
 async function setActiveShop(id){
   if(!id||id===activeShopId)return;
