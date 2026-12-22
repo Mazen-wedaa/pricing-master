@@ -16,7 +16,7 @@
 - `supabase-config.js`: عنوان Supabase وPublishable Key عام مخصص للمتصفح.
 - `supabase-config.example.js`: قالب الإعداد.
 - `SUPABASE_SCHEMA.sql`: مخطط إنشاء قاعدة جديدة.
-- `supabase/migrations/20261222180000_add_item_history.sql`: إضافة سجل التسعير الدائم إلى الأصناف.
+- `supabase/migrations/20261222180000_add_item_history.sql`: إضافة سجل التسعير الدائم إلى الأصناف.\n- `supabase/migrations/20261222181500_include_item_tombstones_for_branch_sync.sql`: تمكين مزامنة الحذف المنطقي دون كشف بيانات فروع أخرى.
 - `sw.js`: Service Worker وتخزين ملفات PWA.
 
 ## إعداد Supabase
