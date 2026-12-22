@@ -1,0 +1,6 @@
+supabase-config.js
+.env
+.env.*
+service-role*.json
+*-service-account*.json
+node_modules/
