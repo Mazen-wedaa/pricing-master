@@ -1764,7 +1764,8 @@ async function offerBundledSeed(){
   const key='pricing-seed-prompted:'+activeShopId;
   try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,'1')}catch(e){}
   try{
-    const response=await fetch(new URL('prices.json',document.baseURI),{cache:'no-store'});
+    const configScript=document.querySelector('script[src="supabase-config.js"]');
+    const response=await fetch(new URL('prices.json',configScript?.src||location.href),{cache:'no-store'});
     if(!response.ok)return;
     const source=clean(await response.json());
     if(!source.items.length)return;
