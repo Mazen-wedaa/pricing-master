@@ -1747,13 +1747,14 @@ async function pull(manual){
       data.forEach(r=>{mergeRow(r);if(r.updated_at>max)max=r.updated_at});
       if(data.length<1000)break;off+=1000;
     }
+    const hadLegacyCache=legacyCache.length>0;
     if(!D.sync&&cloudRows===0&&legacyCache.length){
       const migrate=confirm('قاعدة بيانات هذا الفرع فارغة. هل تريد نقل '+legacyCache.length+' صنفاً من النسخة المحلية إلى الفرع المحدد؟');
       if(migrate){const n=await bulkInsert(legacyCache);if(n)toast('تم نقل '+n+' صنف إلى قاعدة البيانات')}
       else{legacyCache.forEach(i=>IX.set(i.id,i));commit();toast('تم الإبقاء على النسخة المحلية دون مزامنتها')}
       legacyCache=[];
     }else if(cloudRows>0){legacyCache=[]}
-    if(!D.sync&&cloudRows===0&&!legacyCache.length)await offerBundledSeed();
+    if(!D.sync&&cloudRows===0&&!hadLegacyCache)await offerBundledSeed();
     D.sync=max;D.updated=new Date().toISOString();commit();live();
     if(manual)toast('تم تحديث الفرع');
   }catch(e){console.error('Pricing sync failed',e);if(manual)toast(navigator.onLine?'تعذر الاتصال: '+(e.message||'خطأ'):'لا يوجد اتصال بالإنترنت')}
