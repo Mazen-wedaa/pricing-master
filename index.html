@@ -1663,33 +1663,58 @@ async function setActiveShop(id){
   if(ch){try{await (await getSB()).removeChannel(ch)}catch(e){}ch=null}
   await loadShopSettings();await pull(true);
 }
-async function refreshProfile(session){
-  if(!session){profile=null;admin=null;canManage=false;activeShopId='';shops=[];legacyCache=[];IX.clear();D.items=[];D.sync=null;D.shopId='';edit=false;$('#tEdit').checked=false;$('#bAdd').hidden=true;commit();authUI();return}
-  const sb=await getSB();
-  const{data:p,error}=await sb.from('profiles').select('id,full_name,email,role,shop_id,active').eq('id',session.user.id).maybeSingle();
-  if(error)throw error;
-  if(!p||!p.active||!['app_admin','branch_manager','viewer'].includes(p.role)){
-    profile=null;admin=null;canManage=false;authUI();await sb.auth.signOut();toast('الحساب غير مفعّل أو لا يملك دوراً صالحاً');return;
-  }
-  profile=p;canManage=isManagerRole(p.role);admin=canManage?(p.email||session.user.email):null;
-  const{data:shopRows,error:shopError}=await sb.from('shops').select('id,name,active').eq('active',true).order('name');
-  if(shopError)throw shopError;
-  shops=p.role==='app_admin'?(shopRows||[]):(shopRows||[]).filter(s=>s.id===p.shop_id);
-  if(p.role!=='app_admin'&&!p.shop_id)throw new Error('حساب الفرع لا يحتوي shop_id');
-  let saved='';try{saved=localStorage.getItem(shopStorageKey)||''}catch(e){}
-  const next=p.role==='app_admin'&&shops.some(s=>s.id===saved)?saved:(p.role==='app_admin'?(shops[0]?.id||''):p.shop_id);
-  const previousShopId=activeShopId||D.shopId||'';
-  if(!previousShopId&&IX.size)legacyCache=[...IX.values()];
-  if(previousShopId!==next){IX.clear();D.items=[];D.sync=null;D.updated='';}
-  activeShopId=next;D.shopId=next;commit();
-  authUI();
-  if(activeShopId){try{localStorage.setItem(shopStorageKey,activeShopId)}catch(e){}await loadShopSettings()}
-  else{IX.clear();D.items=[];commit()}
+function clearAuthState(){
+  profile=null;admin=null;canManage=false;activeShopId='';shops=[];legacyCache=[];
+  IX.clear();D.items=[];D.sync=null;D.shopId='';edit=false;
+  $('#tEdit').checked=false;$('#bAdd').hidden=true;commit();authUI();
+}
+let authRefreshPromise=null,authRefreshUserId='';
+function refreshProfile(session){
+  if(!session){clearAuthState();return Promise.resolve()}
+  const userId=session.user.id;
+  if(authRefreshPromise&&authRefreshUserId===userId)return authRefreshPromise;
+  const task=(async()=>{
+    const sb=await getSB();
+    const{data:p,error}=await sb.from('profiles').select('id,full_name,email,role,shop_id,active').eq('id',userId).maybeSingle();
+    if(error)throw error;
+    if(!p||!p.active||!['app_admin','branch_manager','viewer'].includes(p.role)){
+      await sb.auth.signOut();
+      toast('الحساب غير مفعّل أو لا يملك دوراً صالحاً');
+      return;
+    }
+    const{data:shopRows,error:shopError}=await sb.from('shops').select('id,name,active').eq('active',true).order('name');
+    if(shopError)throw shopError;
+    if(p.role!=='app_admin'&&!p.shop_id)throw new Error('حساب الفرع لا يحتوي shop_id');
+    const nextShops=p.role==='app_admin'?(shopRows||[]):(shopRows||[]).filter(x=>x.id===p.shop_id);
+    let saved='';try{saved=localStorage.getItem(shopStorageKey)||''}catch(e){}
+    const next=p.role==='app_admin'&&nextShops.some(x=>x.id===saved)?saved:(p.role==='app_admin'?(nextShops[0]?.id||''):p.shop_id);
+    const previousShopId=activeShopId||D.shopId||'';
+    if(!previousShopId&&IX.size)legacyCache=[...IX.values()];
+    if(previousShopId!==next){IX.clear();D.items=[];D.sync=null;D.updated='';}
+    profile=p;canManage=isManagerRole(p.role);admin=canManage?(p.email||session.user.email):null;
+    shops=nextShops;activeShopId=next;D.shopId=next;commit();authUI();
+    if(activeShopId){try{localStorage.setItem(shopStorageKey,activeShopId)}catch(e){}await loadShopSettings()}
+    else{IX.clear();D.items=[];commit()}
+  })();
+  authRefreshUserId=userId;authRefreshPromise=task;
+  return task.finally(()=>{if(authRefreshPromise===task){authRefreshPromise=null;authRefreshUserId=''}});
 }
 function mkc(){
   if(!SB_URL||!SB_KEY)throw new Error('Supabase config missing');
   SB=window.supabase.createClient(SB_URL,SB_KEY);
-  SB.auth.onAuthStateChange((_event,session)=>{Promise.resolve().then(()=>refreshProfile(session)).catch(e=>{profile=null;admin=null;canManage=false;authUI();console.error('Profile load failed',e)})});
+  SB.auth.onAuthStateChange((event,session)=>{
+    // INITIAL_SESSION is hydrated once by the explicit startup getSession() flow.
+    // Never treat its null payload as a logout.
+    if(event==='INITIAL_SESSION')return;
+    if(event==='SIGNED_OUT'){clearAuthState();return}
+    if(event==='SIGNED_IN'&&session){
+      // Defer work outside the auth callback to avoid blocking Supabase's auth lock.
+      Promise.resolve().then(()=>refreshProfile(session)).catch(e=>{
+        console.error('Profile hydration failed',e);
+        toast('تم تسجيل الدخول لكن تعذر تحميل بيانات الحساب: '+(e.message||'خطأ غير معروف'));
+      });
+    }
+  });
   return SB;
 }
 function getSB(){if(SB)return Promise.resolve(SB);if(SBP)return SBP;SBP=new Promise((res,rej)=>{const done=()=>res(mkc());if(window.supabase)return done();const s=document.createElement('script');s.src=SB_JS;s.onload=done;s.onerror=()=>{SBP=null;rej(new Error('offline'))};document.head.append(s)});return SBP}
@@ -1728,9 +1753,25 @@ async function pull(manual){
       else{legacyCache.forEach(i=>IX.set(i.id,i));commit();toast('تم الإبقاء على النسخة المحلية دون مزامنتها')}
       legacyCache=[];
     }else if(cloudRows>0){legacyCache=[]}
+    if(!D.sync&&cloudRows===0&&!legacyCache.length)await offerBundledSeed();
     D.sync=max;D.updated=new Date().toISOString();commit();live();
     if(manual)toast('تم تحديث الفرع');
   }catch(e){console.error('Pricing sync failed',e);if(manual)toast(navigator.onLine?'تعذر الاتصال: '+(e.message||'خطأ'):'لا يوجد اتصال بالإنترنت')}
+}
+async function offerBundledSeed(){
+  if(!canManage||!profile||!activeShopId)return;
+  const key='pricing-seed-prompted:'+activeShopId;
+  try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,'1')}catch(e){}
+  try{
+    const response=await fetch(new URL('prices.json',document.baseURI),{cache:'no-store'});
+    if(!response.ok)return;
+    const source=clean(await response.json());
+    if(!source.items.length)return;
+    const branchName=shops.find(x=>x.id===activeShopId)?.name||'الفرع المحدد';
+    if(!confirm('قاعدة بيانات فرع '+branchName+' فارغة. تم العثور على '+source.items.length+' صنفاً في ملف الأسعار الأساسي. هل تريد استيرادها إلى هذا الفرع فقط؟'))return;
+    const count=await bulkInsert(source.items);
+    if(count)toast('تم استيراد '+count+' صنف إلى '+branchName);
+  }catch(e){console.warn('Bundled seed import unavailable',e)}
 }
 async function live(){
   if(ch||!activeShopId)return;
@@ -1776,19 +1817,28 @@ async function bulkInsert(rows){
   commit();if(n<rows.length)toast('تم تخطي '+(rows.length-n)+' صنف مكرر');return n;
 }
 $('#shopSelect').onchange=e=>setActiveShop(e.target.value).catch(err=>toast('تعذر تبديل الفرع: '+err.message));
+let loginPending=false;
 $('#aIn').onclick=async()=>{
+  if(loginPending)return;
   const em=$('#aEm').value.trim(),pw=$('#aPw').value;
   if(!em||!pw){toast('أدخل البريد وكلمة المرور');return}
+  loginPending=true;$('#aIn').disabled=true;$('#aIn').textContent='جارٍ تسجيل الدخول…';
   try{
     const sb=await getSB();const{data,error}=await sb.auth.signInWithPassword({email:em,password:pw});
     if(error)throw error;
     await refreshProfile(data.session);
-    if(!profile)throw new Error('الحساب غير مفعّل');
+    if(!profile)throw new Error('الحساب غير مفعّل أو لم يتم تحميل ملف المستخدم');
     $('#aPw').value='';toast('تم تسجيل الدخول');
     if(activeShopId)await pull(true);
   }catch(e){console.error('Sign in failed',e);toast('تعذر تسجيل الدخول: '+(e.message||'تحقق من الحساب'))}
+  finally{loginPending=false;$('#aIn').disabled=false;$('#aIn').textContent='تسجيل الدخول'}
 };
-$('#aOut').onclick=async()=>{try{const sb=await getSB();await sb.auth.signOut();IX.clear();D.items=[];D.sync=null;D.shopId='';legacyCache=[];commit()}catch(e){}};
+$('#aOut').onclick=async()=>{
+  const button=$('#aOut');if(button.disabled)return;button.disabled=true;
+  try{const sb=await getSB();const{error}=await sb.auth.signOut();if(error)throw error}
+  catch(e){console.error('Sign out failed',e);toast('تعذر تسجيل الخروج: '+(e.message||'خطأ'))}
+  finally{button.disabled=false}
+};
 
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 const exported=()=>{D.dirty=false;persist();status()};
