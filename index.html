@@ -1754,7 +1754,11 @@ async function pull(manual){
       else{legacyCache.forEach(i=>IX.set(i.id,i));commit();toast('تم الإبقاء على النسخة المحلية دون مزامنتها')}
       legacyCache=[];
     }else if(cloudRows>0){legacyCache=[]}
-    if(!D.sync&&cloudRows===0&&!hadLegacyCache)await offerBundledSeed();
+    if(cloudRows===0&&!hadLegacyCache&&canManage){
+      // A stale local sync cursor must not hide a genuinely empty remote branch.
+      const{count:branchRows,error:countError}=await sb.from('items').select('id',{count:'exact',head:true}).eq('shop_id',activeShopId);
+      if(!countError&&branchRows===0)await offerBundledSeed();
+    }
     D.sync=max;D.updated=new Date().toISOString();commit();live();
     if(manual)toast('تم تحديث الفرع');
   }catch(e){console.error('Pricing sync failed',e);if(manual)toast(navigator.onLine?'تعذر الاتصال: '+(e.message||'خطأ'):'لا يوجد اتصال بالإنترنت')}
