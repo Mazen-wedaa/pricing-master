@@ -1,4 +1,4 @@
-const V = 'price-lookup-v9';
+const V = 'price-lookup-v10';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'prices.json', 'supabase-config.js'];
 
 self.addEventListener('install', e => {
