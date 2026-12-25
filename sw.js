@@ -1,5 +1,5 @@
-const V = 'price-lookup-v11';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'prices.json', 'supabase-config.js'];
+const V = 'price-lookup-v12';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'albaqi-brand.svg', 'prices.json', 'supabase-config.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
