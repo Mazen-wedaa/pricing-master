@@ -480,6 +480,12 @@ kbd{background:var(--soft);border:1px solid var(--line-2);border-bottom-width:2p
 .um-item-actions [data-uact=pass]{width:auto;padding:0 10px;font-size:.72rem;white-space:nowrap}
 .um-item-actions{flex-wrap:wrap}
 </style>
+
+<!-- PostHog: public project key for browser analytics -->
+<script>
+!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture identify alias people.set people.set_once people.unset people.increment people.append people.remove people.clear opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing get_distinct_id get_session_id get_session_replay_url startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+posthog.init("phc_t6p6zjouXwU8VFLYEGzN6wcqkHyxm7nE7KjfpmgByYad",{api_host:"https://us.i.posthog.com",defaults:"2026-08-29"});
+</script>
 </head>
 <body>
 <a href="#list" class="skip">تخطَّ إلى النتائج</a>
@@ -1083,6 +1089,7 @@ async function activateAccount({username,code,password}){
 }
 
 async function signOut(){
+  if(window.posthog)posthog.reset();
   try{localStorage.removeItem(ME)}catch(e){}
   try{const sb=await getSB();await sb.auth.signOut()}catch(e){}
   Object.assign(CU,{id:null,email:null,role:null,shop_id:null,full_name:null,is_active:false,username:null});
@@ -1748,6 +1755,7 @@ $('#acPass2').addEventListener('keydown',e=>{if(e.key==='Enter')$('#acBtn').clic
 $('#sLogout').onclick=async()=>{if(!confirm('تسجيل الخروج؟'))return;await signOut()};
 
 async function onAuthSuccess(){
+  if(!CU.offline&&CU.id&&window.posthog){posthog.identify(String(CU.id),{role:CU.role||undefined});}
   IX.clear();selections.clear();D={updated:'',cur:'ج.س',items:[],dirty:false,fx:null,sync:''};loading=true;
   ensureFx();
   // Load shops + caps
