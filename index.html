@@ -1463,11 +1463,12 @@ async function renderAuditLog(){
   const shopId=curShop();
   if(!CU.id||!shopId){auditRows=[];auditState('لا يوجد فرع محدد لعرض السجل.');return}
   const token=++auditLoadToken,cacheKey=auditCacheKey(shopId);
+  auditRows=[];
   const cached=async()=>{try{const rows=await kv('get',cacheKey);return Array.isArray(rows)?rows:null}catch(e){return null}};
   const useCache=async(message,type='')=>{
     const rows=await cached();if(token!==auditLoadToken)return;
     if(rows){auditRows=rows;renderAuditRows();const note=document.createElement('p');note.className='audit-offline'+(type==='error'?' error':'');note.textContent=message;el.prepend(note)}
-    else auditState(message,type);
+    else{auditRows=[];auditState(message,type)}
   };
   if(!navigator.onLine){await useCache('غير متصل — هذه آخر نسخة محفوظة لهذا المستخدم والفرع.');return}
   el.setAttribute('aria-busy','true');
