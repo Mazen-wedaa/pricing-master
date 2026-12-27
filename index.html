@@ -423,7 +423,29 @@ kbd{background:var(--soft);border:1px solid var(--line-2);border-bottom-width:2p
 .audit-wrap{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
 .audit-wrap h3{margin:0 0 6px;font-size:.94rem;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px}
 .audit-wrap h3::before{content:"";width:4px;height:16px;border-radius:2px;background:var(--btn);flex:none}
+
 .audit-wrap .hint{margin:6px 0 12px;font-size:.82rem}
+.audit-filters{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 10px;margin-bottom:4px}
+.audit-filters::-webkit-scrollbar{display:none}
+.audit-filter{flex:none;border:1px solid var(--line);border-radius:999px;background:var(--soft);color:var(--mute);padding:8px 14px;font-size:.8rem;font-weight:600;cursor:pointer;white-space:nowrap}
+.audit-filter.active{background:var(--btn);border-color:var(--btn);color:var(--btn-ink)}
+.audit-list{max-height:400px;overflow:auto}
+.audit-state{padding:20px 12px;text-align:center;color:var(--mute);font-size:.84rem;line-height:1.6}
+.audit-state.error{color:var(--danger)}
+.audit-state .audit-retry{display:inline-flex;margin-top:10px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);border-radius:10px;padding:7px 12px;font:inherit;font-size:.8rem;cursor:pointer}
+.audit-event{padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;font-size:.8rem;line-height:1.55}
+.audit-event+.audit-event{margin-top:7px}
+.audit-event-head,.audit-event-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.audit-event-head{margin-bottom:7px}
+.audit-event-time{color:var(--mute);font-size:.7rem}
+.audit-event-kind{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--soft-2);color:var(--ink-2);white-space:nowrap}
+.audit-event-name{font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.audit-event-row{padding-top:4px}
+.audit-event-row span{color:var(--mute)}
+.audit-event-row b{font-weight:700;direction:auto;unicode-bidi:plaintext;overflow-wrap:anywhere;text-align:left}
+.audit-event-actor{margin-top:7px;padding-top:7px;border-top:1px solid var(--line);color:var(--mute);font-size:.74rem;overflow-wrap:anywhere}
+.audit-offline{color:var(--warn);font-size:.74rem;margin:0 0 8px}
+
 
 .um-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
 .um-stats>div{background:var(--soft);border-radius:14px;padding:12px 8px;text-align:center;border:1px solid var(--line)}
@@ -664,7 +686,13 @@ posthog.init("phc_t6p6zjouXwU8VFLYEGzN6wcqkHyxm7nE7KjfpmgByYad",{api_host:"https
       <div class="audit-wrap">
         <h3>سجل التغييرات (Audit Log)</h3>
         <p class="hint">آخر التعديلات والتسعيرات على مستوى الأصناف التي يمكنك الوصول إليها، مرتّبة من الأحدث للأقدم.</p>
-        <div id="auditLog" class="pr-hist" style="max-height:400px"></div>
+        <div id="auditFilters" class="audit-filters" role="group" aria-label="تصفية سجل التعديلات">
+          <button type="button" class="audit-filter active" data-audit-filter="all" aria-pressed="true">الكل</button>
+          <button type="button" class="audit-filter" data-audit-filter="price" aria-pressed="false">الأسعار</button>
+          <button type="button" class="audit-filter" data-audit-filter="fx" aria-pressed="false">سعر الصرف</button>
+          <button type="button" class="audit-filter" data-audit-filter="items" aria-pressed="false">إضافة وحذف</button>
+        </div>
+        <div id="auditLog" class="pr-hist audit-list" aria-live="polite" aria-busy="false" style="max-height:400px"></div>
       </div>
     </section>
 
@@ -1397,20 +1425,64 @@ function savePricingField(item){
   persist();
 }
 
-function renderAuditLog(){
+let auditRows=[],auditFilter='all',auditLoadToken=0;
+const auditCacheKey=(shopId)=>'activity-feed:'+String(CU.id)+':'+String(shopId);
+const auditLabels={price_changed:'تغيير سعر',fx_updated:'تحديث سعر الصرف / العملة',item_created:'إضافة منتج',item_deleted:'حذف منتج',item_updated:'تعديل بيانات المنتج'};
+function auditValue(v){
+  if(v===null||v===undefined||v==='')return '—';
+  if(typeof v==='object'){try{return JSON.stringify(v)}catch(e){return '[بيانات]'}}
+  return String(v);
+}
+function auditState(message,type=''){
   const el=$('#auditLog');if(!el)return;
-  const entries=[];
-  D.items.filter(i=>canAccessItem(i)).forEach(item=>{(item.history||[]).forEach(h=>entries.push({...h,itemName:item.name}))});
-  entries.sort((a,b)=>new Date(b.ts)-new Date(a.ts));
-  if(!entries.length){el.innerHTML='<p class="pr-empty">لا يوجد سجل تغييرات بعد.</p>';return}
-  const tagOf=e=>({recalc:'إعادة حساب',price_applied:'تطبيق السعر',hist_updated:'تعديل التكلفة'})[e.type]||e.type;
-  el.innerHTML=entries.slice(0,100).map(e=>{
-    const rows=[];
-    if(e.type==='recalc')rows.push(`<div class="row"><span>تكلفة الاستبدال</span><b>${fmt(e.replSdg)}</b></div><div class="row"><span>السعر النهائي</span><b>${fmt(e.final)}</b></div>`);
-    if(e.type==='price_applied')rows.push(`<div class="row"><span>القديم</span><b>${fmt(e.oldPrice)}</b></div><div class="row"><span>الجديد</span><b>${fmt(e.newPrice)}</b></div>`);
-    if(e.type==='hist_updated')rows.push(`<div class="row"><span>تكلفة USD</span><b>$${fmt(e.new?.histCostUsd??0)}</b></div>`);
-    return `<div class="pr-hist-item"><div class="ts"><span>${when(e.ts)}</span><span class="tag">${tagOf(e)}</span></div><div class="row" style="margin-bottom:4px"><span>الصنف</span><b style="color:var(--ink);font-weight:700">${esc(e.itemName||'—')}</b></div>${rows.join('')}<div class="row" style="margin-top:4px"><span>المستخدم</span><b>${esc(e.user||CU.username||'—')}</b></div></div>`;
-  }).join('')+(entries.length>100?`<p class="pr-empty">يوجد ${entries.length-100} سجل أقدم</p>`:'');
+  el.setAttribute('aria-busy','false');
+  el.innerHTML='<div class="audit-state '+type+'">'+esc(message)+(type==='error'?'<br><button type="button" class="audit-retry" data-audit-retry>إعادة المحاولة</button>':'')+'</div>';
+}
+function renderAuditRows(){
+  const el=$('#auditLog');if(!el)return;
+  const rows=auditRows.filter(e=>{
+    if(e.kind==='item_updated'&&isViewer())return false;
+    if(auditFilter==='price')return e.kind==='price_changed';
+    if(auditFilter==='fx')return e.kind==='fx_updated';
+    if(auditFilter==='items')return e.kind==='item_created'||e.kind==='item_deleted';
+    return true;
+  });
+  if(!rows.length){auditState(auditRows.length?'لا توجد أحداث ضمن هذا الفلتر.':'لا توجد تعديلات مسجلة بعد.');return}
+  el.setAttribute('aria-busy','false');
+  el.innerHTML=rows.map(e=>{
+    const label=auditLabels[e.kind]||'حدث في النظام';
+    const isFx=e.kind==='fx_updated';
+    const name=isFx?'سعر الصرف / العملة':(e.item_name||'—');
+    const valueRows=(e.kind==='price_changed'||isFx)?'<div class="audit-event-row"><span>القيمة السابقة</span><b>'+esc(auditValue(e.old_value))+'</b></div><div class="audit-event-row"><span>القيمة الجديدة</span><b>'+esc(auditValue(e.new_value))+'</b></div>':'';
+    const actor=e.actor?'<div class="audit-event-actor">بواسطة: '+esc(e.actor)+'</div>':'';
+    return '<article class="audit-event"><div class="audit-event-head"><span class="audit-event-kind">'+esc(label)+'</span><time class="audit-event-time">'+esc(when(e.at)||'—')+'</time></div><div class="audit-event-name">'+esc(name)+'</div>'+valueRows+actor+'</article>';
+  }).join('');
+}
+async function renderAuditLog(){
+  const el=$('#auditLog');if(!el)return;
+  const shopId=curShop();
+  if(!CU.id||!shopId){auditRows=[];auditState('لا يوجد فرع محدد لعرض السجل.');return}
+  const token=++auditLoadToken,cacheKey=auditCacheKey(shopId);
+  const cached=async()=>{try{const rows=await kv('get',cacheKey);return Array.isArray(rows)?rows:null}catch(e){return null}};
+  const useCache=async(message,type='')=>{
+    const rows=await cached();if(token!==auditLoadToken)return;
+    if(rows){auditRows=rows;renderAuditRows();const note=document.createElement('p');note.className='audit-offline';note.textContent=message;el.prepend(note)}
+    else auditState(message,type);
+  };
+  if(!navigator.onLine){await useCache('غير متصل — هذه آخر نسخة محفوظة لهذا المستخدم والفرع.');return}
+  el.setAttribute('aria-busy','true');
+  el.innerHTML='<div class="audit-state">جارٍ تحميل سجل التعديلات...</div>';
+  try{
+    const sb=await getSB();
+    const {data,error}=await sb.rpc('activity_feed',{p_shop:shopId,p_limit:100});
+    if(error)throw error;
+    if(token!==auditLoadToken)return;
+    auditRows=Array.isArray(data)?data:[];
+    try{await kv('set',cacheKey,auditRows)}catch(e){}
+    renderAuditRows();
+  }catch(e){
+    await useCache('تعذر تحميل السجل من الخادم. يتم عرض آخر نسخة محفوظة إن وجدت.', 'error');
+  }
 }
 
 /* ============ USER MANAGEMENT ============ */
@@ -1853,6 +1925,16 @@ $('#bData').onclick=()=>openData('set');
 $('#dClose').onclick=()=>dData.close();
 $('#dClose2').onclick=()=>dData.close();
 $('#dSync').onclick=()=>pull(true);
+$('#auditFilters').addEventListener('click',e=>{
+  const b=e.target.closest('[data-audit-filter]');if(!b)return;
+  auditFilter=b.dataset.auditFilter;
+  $('#auditFilters').querySelectorAll('[data-audit-filter]').forEach(x=>{
+    const active=x===b;x.classList.toggle('active',active);x.setAttribute('aria-pressed',active?'true':'false');
+  });
+  renderAuditRows();
+});
+$('#auditLog').addEventListener('click',e=>{if(e.target.closest('[data-audit-retry]'))renderAuditLog()});
+
 $('#dShare').onclick=async()=>{
   const t=toJSON(),f=new File([t],'prices.json',{type:'application/json'});
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'قائمة الأسعار'});return}}catch(e){if(e.name==='AbortError')return}
