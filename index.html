@@ -444,7 +444,7 @@ kbd{background:var(--soft);border:1px solid var(--line-2);border-bottom-width:2p
 .audit-event-row span{color:var(--mute)}
 .audit-event-row b{font-weight:700;direction:auto;unicode-bidi:plaintext;overflow-wrap:anywhere;text-align:left}
 .audit-event-actor{margin-top:7px;padding-top:7px;border-top:1px solid var(--line);color:var(--mute);font-size:.74rem;overflow-wrap:anywhere}
-.audit-offline{color:var(--warn);font-size:.74rem;margin:0 0 8px}
+.audit-offline{color:var(--warn);font-size:.74rem;margin:0 0 8px}.audit-offline.error{color:var(--danger)}
 
 
 .um-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
@@ -1466,7 +1466,7 @@ async function renderAuditLog(){
   const cached=async()=>{try{const rows=await kv('get',cacheKey);return Array.isArray(rows)?rows:null}catch(e){return null}};
   const useCache=async(message,type='')=>{
     const rows=await cached();if(token!==auditLoadToken)return;
-    if(rows){auditRows=rows;renderAuditRows();const note=document.createElement('p');note.className='audit-offline';note.textContent=message;el.prepend(note)}
+    if(rows){auditRows=rows;renderAuditRows();const note=document.createElement('p');note.className='audit-offline'+(type==='error'?' error':'');note.textContent=message;el.prepend(note)}
     else auditState(message,type);
   };
   if(!navigator.onLine){await useCache('غير متصل — هذه آخر نسخة محفوظة لهذا المستخدم والفرع.');return}
